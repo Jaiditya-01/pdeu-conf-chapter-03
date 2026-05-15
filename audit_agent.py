@@ -3,10 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+import pygal
 from dotenv import load_dotenv
 from deepagents import create_deep_agent
 from loguru import logger
@@ -191,6 +193,25 @@ def invoke_agent(prompt: str) -> str:
         return ""
     final = messages[-1]
     return str(getattr(final, "content", final))
+
+
+def generate_graph(agent_response: str, output_path: str = "audit_graph.svg") -> str | None:
+    """Parse GRAPH_DATA from agent response and generate an SVG bar chart."""
+    match = re.search(r"GRAPH_DATA:\s*(\{.*?\})", agent_response)
+    if not match:
+        return None
+
+    try:
+        data = json.loads(match.group(1))
+        line_chart = pygal.Bar()
+        line_chart.title = "Audit: Invoice vs Penalty"
+        line_chart.add("Invoice Amount", [data.get("invoice_amount", 0)])
+        line_chart.add("Penalty Amount", [data.get("penalty_amount", 0)])
+        line_chart.render_to_file(output_path)
+        return output_path
+    except Exception as e:
+        logger.error(f"Failed to generate graph: {e}")
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:

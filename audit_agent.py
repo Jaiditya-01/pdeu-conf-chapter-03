@@ -34,7 +34,16 @@ Use query_ledger for accounts payable data, check_delivery_log for warehouse rec
 Calculate late-delivery penalties from the contract clause and report any discrepancy greater than INR 0.
 
 If the user asks for a graph, you MUST include a JSON block at the end of your response in this format:
-GRAPH_DATA: {"invoice_amount": 500000, "penalty_amount": 25000}
+GRAPH_DATA: {
+  "vendor_name": "Gujarat Steel Corp",
+  "invoice_amount": 500000,
+  "penalty_amount": 25000,
+  "history": [
+    {"receipt_id": "REC-500", "days_late": 2, "quality": "Pass"},
+    {"receipt_id": "REC-501", "days_late": 10, "quality": "Fail"},
+    ... (up to 10 last deliveries)
+  ]
+}
 """.strip()
 
 

@@ -13,7 +13,7 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent
 ENV_PATH = ROOT / ".env"
-DEFAULT_MODEL = "openrouter:inclusionai/ring-2.6-1t:free"
+DEFAULT_MODEL = "openrouter:openrouter/owl-alpha"
 
 CONTRACTS_DIR = ROOT / "contracts"
 DB_PATH = ROOT / "ap_ledger.db"
@@ -30,6 +30,9 @@ You are the Senior Financial Auditor for Shree Manufacturing Pvt. Ltd.
 You MUST use write_todos to outline a 3-step audit plan before taking any other action.
 Use query_ledger for accounts payable data, check_delivery_log for warehouse receipts, and read_file for legal contracts.
 Calculate late-delivery penalties from the contract clause and report any discrepancy greater than INR 0.
+
+If the user asks for a graph, you MUST include a JSON block at the end of your response in this format:
+GRAPH_DATA: {"invoice_amount": 500000, "penalty_amount": 25000}
 """.strip()
 
 
@@ -192,7 +195,7 @@ def invoke_agent(prompt: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("prompt", nargs="?", default="What is your job?")
+    parser.add_argument("prompt", nargs="?", default=None)
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args(argv)
 
@@ -200,5 +203,19 @@ def main(argv: list[str] | None = None) -> int:
         print(run_self_check())
         return 0
 
-    print(invoke_agent(args.prompt))
+    if args.prompt:
+        print(invoke_agent(args.prompt))
+        return 0
+
+    print("Senior Financial Auditor Interactive Mode (type 'exit' to quit)")
+    while True:
+        try:
+            prompt = input("\nAudit Prompt > ").strip()
+            if not prompt or prompt.lower() in ["exit", "quit"]:
+                print("Exiting...")
+                break
+            print(invoke_agent(prompt))
+        except (EOFError, KeyboardInterrupt):
+            print("\nExiting...")
+            break
     return 0

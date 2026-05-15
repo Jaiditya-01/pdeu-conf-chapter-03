@@ -1,5 +1,18 @@
+# Environment and Virtual Environment
 .env
 .venv/
+.python-version
+uv.lock
+
+# Python cache and temporary files
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# Sensitive Business Data (Audit Records)
+contracts/
+*.db
+*.csv
+
+# Generated Assets
+*.svg

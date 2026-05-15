@@ -204,22 +204,40 @@ def invoke_agent(prompt: str) -> str:
     return str(getattr(final, "content", final))
 
 
-def generate_graph(agent_response: str, output_path: str = "audit_graph.svg") -> str | None:
-    """Parse GRAPH_DATA from agent response and generate an SVG bar chart."""
-    match = re.search(r"GRAPH_DATA:\s*(\{.*?\})", agent_response)
+def generate_graph(agent_response: str, output_path: str = "vendor_scorecard.svg"):
+    match = re.search(r"GRAPH_DATA:\s*(\{.*\})", agent_response, re.DOTALL)
     if not match:
         return None
-
+    
     try:
-        data = json.loads(match.group(1))
-        line_chart = pygal.Bar()
-        line_chart.title = "Audit: Invoice vs Penalty"
-        line_chart.add("Invoice Amount", [data.get("invoice_amount", 0)])
-        line_chart.add("Penalty Amount", [data.get("penalty_amount", 0)])
+        json_str = match.group(1)
+        data = json.loads(json_str)
+        history = data.get("history", [])
+        
+        # Create a line chart for performance trend
+        line_chart = pygal.Line(
+            title=f'Performance Scorecard: {data.get("vendor_name", "Vendor")}',
+            x_title='Last 10 Deliveries',
+            y_title='Days Late',
+            show_legend=True,
+            human_readable=True,
+            fill=True
+        )
+        
+        labels = [h.get("receipt_id", f"R{i}") for i, h in enumerate(history)]
+        days_late = [h.get("days_late", 0) for h in history]
+        
+        # Color coding quality as dots: 0 for Pass, 5 for Fail (as an indicator)
+        quality_indicator = [5 if h.get("quality", "").lower() == "fail" else 0 for h in history]
+        
+        line_chart.x_labels = labels
+        line_chart.add('Days Late', days_late)
+        line_chart.add('Quality Risk (High=Fail)', quality_indicator, show_dots=True, stroke=False)
+        
         line_chart.render_to_file(output_path)
         return output_path
     except Exception as e:
-        logger.error(f"Failed to generate graph: {e}")
+        logger.error(f"Failed to generate scorecard: {e}")
         return None
 
 

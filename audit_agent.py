@@ -235,7 +235,24 @@ def main(argv: list[str] | None = None) -> int:
             if not prompt or prompt.lower() in ["exit", "quit"]:
                 print("Exiting...")
                 break
-            print(invoke_agent(prompt))
+
+            do_graph = input("Would you like to generate a graph for this request? (y/n): ").lower().startswith('y')
+
+            augmented_prompt = prompt
+            if do_graph:
+                # This ensures the agent knows to output the JSON block
+                augmented_prompt += "\nPlease include the GRAPH_DATA JSON block in your response."
+
+            response = invoke_agent(augmented_prompt)
+            print(response)
+
+            if do_graph:
+                graph_file = generate_graph(response)
+                if graph_file:
+                    print(f"\nGraph saved to: {graph_file}")
+                else:
+                    print("\nCould not generate graph (no data found in response or malformed data).")
+
         except (EOFError, KeyboardInterrupt):
             print("\nExiting...")
             break

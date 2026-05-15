@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Rubik's Cube Simulation</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: sans-serif; background-color: #222; color: #fff; }
+        #ui { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.8); padding: 15px; border-radius: 8px; user-select: none; max-height: 90vh; overflow-y: auto;}
+        h2 { margin-top: 0; font-size: 16px; text-transform: uppercase; letter-spacing: 1px; color: #aaa; }
+        .control-group { margin-bottom: 15px; }
+        .control-group label { display: block; margin-bottom: 5px; font-size: 14px; }
+        input[type="number"] { width: 60px; padding: 4px; background: #333; color: white; border: 1px solid #555; }
+        button { background: #444; color: #fff; border: 1px solid #666; padding: 6px 12px; cursor: pointer; border-radius: 4px; transition: background 0.2s; font-size: 14px; margin-right: 4px; margin-bottom: 4px;}
+        button:hover { background: #555; }
+        button:active { background: #666; }
+        .button-row { display: flex; flex-wrap: wrap; gap: 4px; }
+        .solve-btn { background: #2e7d32; border-color: #1b5e20; font-weight: bold; }
+        .solve-btn:hover { background: #388e3c; }
+        .scramble-btn { background: #c62828; border-color: #b71c1c; font-weight: bold; }
+        .scramble-btn:hover { background: #d32f2f; }
+    </style>
+    <!-- Import Maps for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+                "@tweenjs/tween.js": "https://unpkg.com/@tweenjs/tween.js@23.1.1/dist/tween.esm.js"
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="ui">
+        <h2>Rubik's Cube</h2>
+        <div class="control-group">
+            <label>Cube Size (2-20): <input type="number" id="cubeSize" value="3" min="2" max="20"></label>
+            <button id="rebuildBtn">Rebuild Cube</button>
+        </div>
+        <hr style="border-color:#444">
+        <div class="control-group">
+            <label>Rotate Layer (0 to Size-1): <input type="number" id="layerIndex" value="0" min="0"></label>
+            <div class="button-row">
+                <button class="rot-btn" data-axis="x" data-dir="1">X +</button>
+                <button class="rot-btn" data-axis="x" data-dir="-1">X -</button>
+            </div>
+            <div class="button-row" style="margin-top:4px;">
+                <button class="rot-btn" data-axis="y" data-dir="1">Y +</button>
+                <button class="rot-btn" data-axis="y" data-dir="-1">Y -</button>
+            </div>
+            <div class="button-row" style="margin-top:4px;">
+                <button class="rot-btn" data-axis="z" data-dir="1">Z +</button>
+                <button class="rot-btn" data-axis="z" data-dir="-1">Z -</button>
+            </div>
+        </div>
+        <hr style="border-color:#444">
+        <div class="control-group button-row">
+            <button id="scrambleBtn" class="scramble-btn">Scramble</button>
+            <button id="solveBtn" class="solve-btn">Solve</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import TWEEN from '@tweenjs/tween.js';
+
+        let scene, camera, renderer, controls;
+        let cubeGroup;
+        let cubies = [];
+        let N = 3; 
+        let isAnimating = false;
+        let moveHistory = [];
+        let animationQueue = [];
+
+        const colors = {
+            right: 0xb71234,   // Red
+            left: 0xff5800,    // Orange
+            top: 0xffffff,     // White
+            bottom: 0xffd500,  // Yellow
+            front: 0x009b48,   // Green
+            back: 0x0046ad,    // Blue
+            inside: 0x222222   // Dark grey
+        };
+
+        const CUBIE_SIZE = 1;
+        const GAP = 0.05;
+        const TOTAL_SIZE = CUBIE_SIZE + GAP;
+        const baseGeometry = new THREE.BoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE);
+
+        init();
+        animateLoop();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x222222);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.6);
+            dirLight1.position.set(10, 20, 30);
+            scene.add(dirLight1);
+            const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.4);
+            dirLight2.position.set(-10, -20, -30);
+            scene.add(dirLight2);
+
+            buildCube(N);
+
+            document.getElementById('rebuildBtn').addEventListener('click', () => {
+                let size = parseInt(document.getElementById('cubeSize').value);
+                if (size < 2) size = 2;
+                if (size > 20) size = 20;
+                document.getElementById('cubeSize').value = size;
+                document.getElementById('layerIndex').max = size - 1;
+                document.getElementById('layerIndex').value = Math.min(document.getElementById('layerIndex').value, size - 1);
+                buildCube(size);
+            });
+
+            document.querySelectorAll('.rot-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (isAnimating && animationQueue.length > 0) return;
+                    const axis = btn.dataset.axis;
+                    const dir = parseInt(btn.dataset.dir);
+                    let layer = parseInt(document.getElementById('layerIndex').value);
+                    if (layer >= N) layer = N - 1;
+                    
+                    queueRotation(axis, layer, dir, 400, true);
+                    processQueue();
+                });
+            });
+
+            document.getElementById('scrambleBtn').addEventListener('click', () => {
+                if (isAnimating) return;
+                scrambleCube();
+            });
+
+            document.getElementById('solveBtn').addEventListener('click', () => {
+                if (isAnimating) return;
+                solveCube();
+            });
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createMaterials(x, y, z, N) {
+            const getMat = (color) => new THREE.MeshStandardMaterial({ color: color, roughness: 0.1, metalness: 0.1 });
+            const insideMat = getMat(colors.inside);
+
+            return [
+                x === N - 1 ? getMat(colors.right) : insideMat,
+                x === 0     ? getMat(colors.left)  : insideMat,
+                y === N - 1 ? getMat(colors.top)   : insideMat,
+                y === 0     ? getMat(colors.bottom): insideMat,
+                z === N - 1 ? getMat(colors.front) : insideMat,
+                z === 0     ? getMat(colors.back)  : insideMat
+            ];
+        }
+
+        function buildCube(size) {
+            if (isAnimating) return;
+            N = size;
+            moveHistory = [];
+            animationQueue = [];
+            if (cubeGroup) {
+                scene.remove(cubeGroup);
+                cubies.forEach(c => {
+                    c.material.forEach(m => m.dispose());
+                });
+            }
+
+            cubeGroup = new THREE.Group();
+            scene.add(cubeGroup);
+            cubies = [];
+
+            const offset = (N - 1) * TOTAL_SIZE / 2;
+
+            for (let x = 0; x < N; x++) {
+                for (let y = 0; y < N; y++) {
+                    for (let z = 0; z < N; z++) {
+                        if (x > 0 && x < N - 1 && y > 0 && y < N - 1 && z > 0 && z < N - 1) {
+                            continue; // Skip internal
+                        }
+
+                        const mats = createMaterials(x, y, z, N);
+                        const mesh = new THREE.Mesh(baseGeometry, mats);
+                        
+                        mesh.position.set(
+                            x * TOTAL_SIZE - offset,
+                            y * TOTAL_SIZE - offset,
+                            z * TOTAL_SIZE - offset
+                        );
+                        
+                        cubeGroup.add(mesh);
+                        cubies.push(mesh);
+                    }
+                }
+            }
+
+            camera.position.set(N * 1.5, N * 1.5, N * 2.5);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        }
+
+        function getCubiesInLayer(axis, layerIndex) {
+            const offset = (N - 1) * TOTAL_SIZE / 2;
+            const targetCoord = layerIndex * TOTAL_SIZE - offset;
+            const threshold = TOTAL_SIZE / 3;
+
+            return cubies.filter(cubie => {
+                const pos = new THREE.Vector3();
+                cubie.getWorldPosition(pos);
+                return Math.abs(pos[axis] - targetCoord) < threshold;
+            });
+        }
+
+        function queueRotation(axis, layerIndex, direction, duration, record) {
+            animationQueue.push({ axis, layerIndex, direction, duration, record });
+        }
+
+        function processQueue() {
+            if (isAnimating || animationQueue.length === 0) return;
+            
+            const task = animationQueue.shift();
+            performRotation(task.axis, task.layerIndex, task.direction, task.duration, task.record);
+        }
+
+        function performRotation(axis, layerIndex, direction, duration, record) {
+            isAnimating = true;
+
+            const targetCubies = getCubiesInLayer(axis, layerIndex);
+            
+            const pivot = new THREE.Group();
+            pivot.rotation.set(0, 0, 0);
+            cubeGroup.add(pivot);
+
+            targetCubies.forEach(cubie => {
+                pivot.attach(cubie);
+            });
+
+            const angle = (Math.PI / 2) * direction;
+            const targetRotation = { [axis]: pivot.rotation[axis] + angle };
+
+            const finalize = () => {
+                pivot.updateMatrixWorld();
+                const offset = (N - 1) * TOTAL_SIZE / 2;
+                
+                targetCubies.forEach(cubie => {
+                    cubeGroup.attach(cubie);
+                    
+                    cubie.position.x = Math.round((cubie.position.x + offset) / TOTAL_SIZE) * TOTAL_SIZE - offset;
+                    cubie.position.y = Math.round((cubie.position.y + offset) / TOTAL_SIZE) * TOTAL_SIZE - offset;
+                    cubie.position.z = Math.round((cubie.position.z + offset) / TOTAL_SIZE) * TOTAL_SIZE - offset;
+                    
+                    cubie.quaternion.normalize();
+                });
+                
+                cubeGroup.remove(pivot);
+
+                if (record) {
+                    moveHistory.push({ axis, layerIndex, direction });
+                }
+
+                isAnimating = false;
+                setTimeout(processQueue, 0);
+            };
+
+            if (duration > 0) {
+                const startRotation = { [axis]: pivot.rotation[axis] };
+                new TWEEN.Tween(startRotation)
+                    .to(targetRotation, duration)
+                    .easing(TWEEN.Easing.Quadratic.InOut)
+                    .onUpdate(() => {
+                        pivot.rotation[axis] = startRotation[axis];
+                    })
+                    .onComplete(finalize)
+                    .start();
+            } else {
+                pivot.rotation[axis] = targetRotation[axis];
+                finalize();
+            }
+        }
+
+        function scrambleCube() {
+            const numMoves = N * 5;
+            const axes = ['x', 'y', 'z'];
+            
+            for (let i = 0; i < numMoves; i++) {
+                const axis = axes[Math.floor(Math.random() * axes.length)];
+                const layer = Math.floor(Math.random() * N);
+                const dir = Math.random() > 0.5 ? 1 : -1;
+                queueRotation(axis, layer, dir, 50, true); 
+            }
+            processQueue();
+        }
+
+        function solveCube() {
+            if (moveHistory.length === 0) return;
+            
+            const movesToReverse = [...moveHistory].reverse();
+            moveHistory = [];
+            
+            movesToReverse.forEach(move => {
+                queueRotation(move.axis, move.layerIndex, -move.direction, 200, false); 
+            });
+            
+            processQueue();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animateLoop(time) {
+            requestAnimationFrame(animateLoop);
+            TWEEN.update(time);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
